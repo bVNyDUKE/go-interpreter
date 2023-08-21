@@ -129,7 +129,7 @@ func (p *Parser) parseExpression(precendence int) ast.Expression {
 	}
 	leftExp := prefix()
 
-	for !p.peekTokenIs(token.SEMICOLON) && precendence < p.peekPrecendecne() {
+	for !p.peekTokenIs(token.SEMICOLON) && precendence < p.peekPrecendence() {
 		infix := p.infixParseFns[p.peekToken.Type]
 		if infix == nil {
 			return leftExp
@@ -245,7 +245,7 @@ func (p *Parser) peekError(t token.TokenType) {
 	p.errors = append(p.errors, msg)
 }
 
-func (p *Parser) peekPrecendecne() int {
+func (p *Parser) peekPrecendence() int {
 	if p, ok := precendences[p.peekToken.Type]; ok {
 		return p
 	}
