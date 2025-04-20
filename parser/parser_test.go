@@ -77,6 +77,8 @@ func TestParsingLiteralExpressions(t *testing.T) {
 		{"10", 10},
 		{"1000000", 1_000_000},
 		{"foobar", "foobar"},
+		{"true", true},
+		{"false", false},
 	}
 
 	for _, tt := range literalTests {
@@ -88,27 +90,29 @@ func TestParsingLiteralExpressions(t *testing.T) {
 
 func TestParsingPrefixExpressions(t *testing.T) {
 	prefixTests := []struct {
-		input        string
-		operator     string
-		integerValue int64
+		input    string
+		operator string
+		value    any
 	}{
 		{"!5;", "!", 5},
 		{"-15", "-", 15},
+		{"!true", "!", true},
+		{"!false", "!", false},
 	}
 
 	for _, tt := range prefixTests {
 		program := initProgram(tt.input, t)
 		stmt := checkStatement(t, program.Statements)
-		testPrefixExpression(t, stmt.Expression, tt.operator, tt.integerValue)
+		testPrefixExpression(t, stmt.Expression, tt.operator, tt.value)
 	}
 }
 
 func TestParsingInfixExpressions(t *testing.T) {
 	infixTests := []struct {
 		input      string
-		leftValue  int64
+		leftValue  any
 		operator   string
-		rightValue int64
+		rightValue any
 	}{
 		{"5 + 5;", 5, "+", 5},
 		{"5 - 5;", 5, "-", 5},
@@ -118,6 +122,9 @@ func TestParsingInfixExpressions(t *testing.T) {
 		{"5 < 5;", 5, "<", 5},
 		{"5 == 5;", 5, "==", 5},
 		{"5 != 5;", 5, "!=", 5},
+		{"true == true", true, "==", true},
+		{"false == false", false, "==", false},
+		{"true != false", true, "!=", false},
 	}
 
 	for _, tt := range infixTests {
@@ -180,6 +187,22 @@ func TestOperatorPrecedenceParsing(t *testing.T) {
 			"3 + 4 * 5 == 3 * 1 + 4 * 5",
 			"((3 + (4 * 5)) == ((3 * 1) + (4 * 5)))",
 		},
+		{
+			"true",
+			"true",
+		},
+		{
+			"false",
+			"false",
+		},
+		{
+			"3 > 5 == false",
+			"((3 > 5) == false)",
+		},
+		{
+			"3 < 5 == true",
+			"((3 < 5) == true)",
+		},
 	}
 
 	for _, tt := range tests {
@@ -218,7 +241,7 @@ func testInfixExpression(t *testing.T, exp ast.Expression, left any, operator st
 	return true
 }
 
-func testPrefixExpression(t *testing.T, exp ast.Expression, operator string, value int64) bool {
+func testPrefixExpression(t *testing.T, exp ast.Expression, operator string, value any) bool {
 	opExp, ok := exp.(*ast.PrefixExpression)
 	if !ok {
 		t.Errorf("exp is not ast.PrefixExpression. got=%T(%s)", exp, exp)
@@ -230,11 +253,16 @@ func testPrefixExpression(t *testing.T, exp ast.Expression, operator string, val
 		return false
 	}
 
-	if !testIntegerLiteral(t, opExp.Right, value) {
-		return false
+	if v, ok := value.(bool); ok {
+		return testBooleanLiteral(t, opExp.Right, v)
 	}
 
-	return true
+	if v, ok := value.(int); ok {
+		return testIntegerLiteral(t, opExp.Right, int64(v))
+	}
+
+	t.Errorf("Prefix expression value is not bool or int. got=%s ", value)
+	return false
 }
 
 func testLiteralExpression(t *testing.T, exp ast.Expression, expected any) bool {
@@ -243,6 +271,8 @@ func testLiteralExpression(t *testing.T, exp ast.Expression, expected any) bool 
 		return testIntegerLiteral(t, exp, int64(v))
 	case int64:
 		return testIntegerLiteral(t, exp, v)
+	case bool:
+		return testBooleanLiteral(t, exp, v)
 	case string:
 		return testIdentifier(t, exp, v)
 	}
@@ -269,6 +299,26 @@ func testLetStatement(t *testing.T, s ast.Statement, name string) bool {
 
 	if letStmt.Name.TokenLiteral() != name {
 		t.Errorf("letStmt.Name.TokenLitera() not '%s'. got=%s", name, letStmt.Name.TokenLiteral())
+		return false
+	}
+
+	return true
+}
+
+func testBooleanLiteral(t *testing.T, il ast.Expression, value bool) bool {
+	boolean, ok := il.(*ast.Boolean)
+	if !ok {
+		t.Errorf("il not *ast.Boolean, got=%T", il)
+		return false
+	}
+
+	if boolean.Value != value {
+		t.Errorf("bool.Value not %t, got=%t", value, boolean.Value)
+		return false
+	}
+
+	if boolean.TokenLiteral() != fmt.Sprintf("%t", value) {
+		t.Errorf("bool.TokenLiteral() not %t, got=%s", value, boolean.TokenLiteral())
 		return false
 	}
 
